@@ -1,0 +1,192 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/glnexus-core",
+    "crates/glnexus-vcf",
+    "crates/glnexus-discovery",
+    "crates/glnexus-genotyper",
+    "crates/glnexus-storage",
+    "crates/glnexus-export",
+    "crates/glnexus-gds",
+    "crates/glnexus-zarr",
+    "crates/varoco-s3",
+    "crates/sidecar-bench",
+]
+
+[workspace.package]
+version = "0.5.0"
+edition = "2024"
+authors = ["Otto Valladares"]
+license = "Apache-2.0"
+rust-version = "1.90"
+
+[workspace.dependencies]
+# Internal crates
+glnexus-core = { path = "crates/glnexus-core" }
+glnexus-vcf = { path = "crates/glnexus-vcf" }
+glnexus-discovery = { path = "crates/glnexus-discovery" }
+glnexus-genotyper = { path = "crates/glnexus-genotyper" }
+glnexus-storage = { path = "crates/glnexus-storage" }
+glnexus-export = { path = "crates/glnexus-export" }
+glnexus-gds = { path = "crates/glnexus-gds" }
+glnexus-zarr = { path = "crates/glnexus-zarr" }
+varoco-s3 = { path = "crates/varoco-s3" }
+
+# Async runtime
+tokio = { version = "1.44", features = ["full"] }
+
+# AWS S3 (remote gVCF reads in glnexus-vcf, Zarr store writes in glnexus-zarr)
+aws-config = { version = "1", features = ["behavior-version-latest"] }
+aws-sdk-s3 = "1"
+
+# VCF/BCF parsing (pure Rust)
+noodles = { version = "0.104.0", features = ["vcf", "bgzf", "csi", "tabix", "core", "bcf"] }
+# The `noodles` facade exposes no `libdeflate` feature, so selecting libdeflate over the default
+# zlib-rs inflate needs a direct noodles-bgzf dependency carrying it; feature unification then
+# applies it to the copy the facade pulls in. Measured 1.72x on inflate over our gVCFs.
+# EVERY crate that depends on noodles normally must repeat `noodles-bgzf.workspace = true`:
+# glnexus-export once reached glnexus-vcf only through a DEV-dependency, and resolver 2 does not
+# unify dev-dependency features into a normal build, so relying on one crate to enable it left
+# varoco-export silently on zlib-rs. Verify with `nm -C <binary> | grep -c libdeflate`. No code
+# names noodles_bgzf, so cargo-machete and the unused_crate_dependencies lint flag these entries;
+# they are ignored per crate, not removable.
+# This also swaps the BGZF *writer*, so exported BCF/VCF.gz bytes differ from a zlib-rs build
+# (identical content, different DEFLATE stream).
+noodles-bgzf = { version = "0.45.0", features = ["libdeflate"] }
+
+# Concurrent data structures
+dashmap = "6.1"
+parking_lot = "0.12"
+
+# Arrow/DataFusion for analytics
+# Note: DataFusion requires default features for SQL functionality
+arrow = { version = "58.3.0", features = ["prettyprint"] }
+datafusion = "54.0.0"
+parquet = { version = "58.3.0", features = ["async", "zstd"] }
+
+# Zarr chunk compression. Already in the tree transitively via parquet's `zstd` feature, so
+# naming it here adds no new build dependency — see the vcz design, section 6.2.
+zstd = "0.13"
+
+# Parallelism
+rayon = "1.10"
+num_cpus = "1.16"
+
+# Error handling
+anyhow = "1.0"
+
+# CLI
+clap = { version = "4.5", features = ["derive"] }
+
+# Logging
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# Serialization
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+# Memory management
+bytes = "1.9"
+
+# Utilities
+rustc-hash = "2.1"
+glob = "0.3"
+memmap2 = "0.9"
+
+# Dev dependencies
+criterion = { version = "0.8.1", features = ["html_reports"] }
+tempfile = "3.14"
+
+[package]
+name = "varoco"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+description = "High-performance gVCF joint calling with unified allele discovery"
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+# Internal crates
+glnexus-core.workspace = true
+glnexus-vcf.workspace = true
+glnexus-discovery.workspace = true
+glnexus-genotyper.workspace = true
+glnexus-storage.workspace = true
+varoco-s3.workspace = true
+
+# Runtime
+bytes.workspace = true
+tokio.workspace = true
+aws-config.workspace = true
+aws-sdk-s3.workspace = true
+rayon.workspace = true
+num_cpus.workspace = true
+
+# Arrow/Parquet for columnar genotypes output
+arrow.workspace = true
+parquet.workspace = true
+
+# CLI
+clap.workspace = true
+
+# Logging
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+# Error handling
+anyhow.workspace = true
+
+# Global allocator (drop-in; reduces RSS/fragmentation under bucketed genotyping)
+mimalloc = "0.1"
+
+[dev-dependencies]
+criterion.workspace = true
+tempfile.workspace = true
+glnexus-core.workspace = true
+
+# ============================================================================
+# PROFILE CONFIGURATION - Optimized for fast development builds
+# ============================================================================
+
+# Development profile: FAST incremental builds
+# Removed LTO and single codegen-unit for much faster compile times
+[profile.dev]
+# Use defaults for fast incremental builds:
+# - No LTO
+# - 256 codegen-units (parallel compilation)
+# - opt-level 0 for your code (fast compilation)
+
+# Optimize dependencies even in dev mode for better runtime performance
+# This only recompiles when dependencies change (rare)
+[profile.dev.package."*"]
+opt-level = 2
+
+# Release profile: Maximum performance
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = 3
+
+# Test profile inherits from dev (fast builds)
+[profile.test]
+inherits = "dev"
+
+[profile.profiling]
+inherits = "dev"
+# for flamegraph analysis
+debug = true
+# to prevent inlining
+lto = false
+# Optional: prevent the compiler from stripping symbols
+strip = false
+
+
+# Bench profile inherits from release (accurate benchmarks)
+[profile.bench]
+inherits = "release"
+
+[[bench]]
+name = "discovery_bench"
+harness = false

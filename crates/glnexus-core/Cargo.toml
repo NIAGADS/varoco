@@ -1,0 +1,16 @@
+[package]
+name = "glnexus-core"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Core types for glnexus-rust - no heavy dependencies"
+
+[dependencies]
+# Error handling
+anyhow.workspace = true
+
+# Serialization (for config)
+serde.workspace = true
+serde_json.workspace = true

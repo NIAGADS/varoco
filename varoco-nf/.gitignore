@@ -1,0 +1,7 @@
+work/
+.nextflow*
+runs/
+# Override root *.sh / *.py ignores so pipeline scripts and tests are tracked.
+!tests/*.sh
+!tests/*.py
+!bin/*.py

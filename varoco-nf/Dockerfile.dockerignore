@@ -1,0 +1,47 @@
+# BuildKit honors <dockerfile>.dockerignore when the build uses `-f varoco-nf/Dockerfile`
+# with the repo root as context (a plain varoco-nf/.dockerignore is NOT applied then).
+# Critically excludes target/ — in a worktree its release/ holds DANGLING symlinks to MAIN that
+# would otherwise be COPYed in and break cargo's link step.
+target/
+.git
+.git/
+.claude/
+.superpowers/
+docs/
+# git-ignored fixtures symlinked into the worktree (not needed to build the binaries)
+gvcf-list-*.txt
+region.*.bed
+region.*.fai
+glnexus_cli_output*/
+glnexus_cli_small_output_*/
+# genotyper test-output scratch dirs (test_5k_*, test_25k_*, etc.) — GBs of coverage/observation
+# .bin + parquet that must never enter the build context (the parquet is already excluded, the
+# rest is pure bloat and blew the context past 36 GB before this line existed).
+test_*/
+oracle_runs/
+# not needed to compile the rust binaries; pure context bloat
+infra/
+knownGene.txt
+*.png
+t_base/
+t_shard/
+t_container_*/
+*_output_*/
+runs/
+# Docker matches these from the CONTEXT ROOT, so a bare `runs/` misses varoco-nf/runs.
+# Measured: varoco-nf/{work,runs} were shipping 9.8 GB of Nextflow scratch on every build.
+**/work/
+**/runs/
+**/reports-*/
+**/80k-reports/
+**/mem-reports/
+# rocozarr VCF-Zarr spike output (ICF + zarr chunks, ~12 GB) -- unrelated to this image
+spike_vcz/
+# density maps + callable BEDs are inputs staged via S3/EFS, never needed to compile
+density_maps/
+beds_callable/
+varoco-nf/runs/
+**/*.parquet
+**/*.bcf
+**/*.vcf.gz
+**/__pycache__/

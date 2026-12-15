@@ -1,0 +1,43 @@
+[package]
+name = "glnexus-storage"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Arrow/DataFusion storage layer - isolated for compile time optimization"
+
+[dependencies]
+# Internal crates
+glnexus-core.workspace = true
+
+# Arrow/DataFusion for analytics (heavy compile-time cost)
+arrow.workspace = true
+datafusion.workspace = true
+parquet.workspace = true
+
+# Serialization
+serde.workspace = true
+serde_json.workspace = true
+
+# Concurrent data structures
+parking_lot.workspace = true
+
+# Data parallelism (Phase P observation partitioning)
+rayon.workspace = true
+
+# Error handling
+anyhow.workspace = true
+
+# Logging
+tracing.workspace = true
+
+# File utilities
+glob.workspace = true
+
+# Memory mapping
+memmap2.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+tempfile.workspace = true

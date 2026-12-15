@@ -1,0 +1,30 @@
+[package]
+name = "glnexus-discovery"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Allele discovery and unification pipeline"
+
+[dependencies]
+# Internal crates
+glnexus-core.workspace = true
+glnexus-vcf.workspace = true
+glnexus-storage.workspace = true
+
+# Concurrent data structures
+dashmap.workspace = true
+rustc-hash.workspace = true
+
+# Parallelism
+rayon.workspace = true
+
+# Error handling
+anyhow.workspace = true
+
+# Logging
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

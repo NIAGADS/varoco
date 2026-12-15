@@ -1,0 +1,9 @@
+Varoco
+Copyright 2026 Otto Valladares
+
+This product includes software derived from GLnexus
+(https://github.com/dnanexus-rnd/GLnexus), developed by DNAnexus R&D and
+licensed under the Apache License, Version 2.0. Varoco reimplements GLnexus's
+allele discovery, allele unification and genotype calling in Rust; source
+comments that cite GLnexus source files (for example genotyper.cc or
+unifier.cc) mark the ported logic.

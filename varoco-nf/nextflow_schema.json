@@ -1,0 +1,283 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "varoco-nf pipeline parameters",
+  "description": "Every param the pipeline sets must appear here: \"additionalProperties\": false is what turns a mistyped flag into a one-second failure instead of a full run against the whole store, and it rejects any name this file omits just as hard.",
+  "type": "object",
+  "properties": {
+    "mode": {
+      "type": "string",
+      "enum": ["single", "sharded_central", "sharded_region", "export"],
+      "default": "single",
+      "description": "Pipeline entry point."
+    },
+    "chrom": {
+      "type": ["string", "integer"],
+      "default": "chr21",
+      "description": "The real contig, passed verbatim to varoco-export as --contig. \"integer\" is admitted because Nextflow coerces a numeric CLI value before validation, and a bare contig name (--chrom 21 on a GRCh37/Ensembl reference) is legitimate."
+    },
+    "run_name": {
+      "type": ["string", "integer", "null"],
+      "default": null,
+      "description": "Label for this run (dirs, workDir, publish prefix, tags). null => chrom. Admits integer for the same CLI-coercion reason as chrom."
+    },
+    "gvcf_list": {
+      "type": "string",
+      "default": "${projectDir}/gvcf-list.20k.s3.txt",
+      "description": "One gVCF path or s3:// URL per line."
+    },
+    "region_bed": {
+      "type": "string",
+      "default": "${projectDir}/region.chr21.large-region.bed",
+      "description": "Discovery region BED."
+    },
+    "shards": {
+      "type": "integer",
+      "default": 10,
+      "description": "sharded_central shard count."
+    },
+    "region_chunks": {
+      "type": "integer",
+      "default": 10,
+      "description": "sharded_region chunk count."
+    },
+    "region_density": {
+      "type": ["string", "null"],
+      "default": null,
+      "description": "Density map or unified_sites.parquet driving the sharded_region split."
+    },
+    "required_dp": {
+      "type": "integer",
+      "default": 1,
+      "description": "varoco --required-dp."
+    },
+    "cleanup_intermediates": {
+      "type": "boolean",
+      "default": true,
+      "description": "Reclaim coverage/observations/shard scratch after the store is written."
+    },
+    "liftover_fields": {
+      "type": "boolean",
+      "default": true,
+      "description": "Emit the AD/PL/SB FORMAT-field sidecar (format_fields.parquet)."
+    },
+    "mem_gbytes": {
+      "type": "integer",
+      "default": 160,
+      "description": "varoco --mem-gbytes: the genotyper's bucket budget, not a container size. Peak RSS runs 1.3-1.9x it. The aws profile defaults it to 64 so RUN_REGION's 104/166/228 GB escalation fits under the 230 GB cap."
+    },
+    "cpus": {
+      "type": "integer",
+      "default": 32,
+      "description": "cpus directive for the genotyping processes."
+    },
+    "slurm_account": {
+      "type": ["string", "null"],
+      "default": null,
+      "description": "parcc profile: SLURM account passed as --account to every job; null uses your default account."
+    },
+    "region_container_gb": {
+      "type": ["integer", "null"],
+      "default": null,
+      "description": "RUN_REGION container memory override, decoupled from mem_gbytes."
+    },
+    "region_threads": {
+      "type": ["integer", "null"],
+      "default": null,
+      "description": "varoco --threads for RUN_REGION, decoupled from cpus."
+    },
+    "region_read_pad": {
+      "type": "integer",
+      "default": 10000,
+      "description": "sharded_region halo: extra bases each region reads on either side."
+    },
+    "ingest_read_concurrency": {
+      "type": ["integer", "null"],
+      "default": null,
+      "description": "Oversubscription for the latency-bound S3 gVCF reads. null => 4x varoco's --threads."
+    },
+    "bin": {
+      "type": "string",
+      "default": "${projectDir}/../target/release/varoco",
+      "description": "varoco binary."
+    },
+    "storage_base": {
+      "type": "string",
+      "default": "/vast/projects/CHANGEME",
+      "description": "Root the store, scratch and reports derive from."
+    },
+    "outdir": {
+      "type": ["string", "null"],
+      "default": null,
+      "description": "null => derived from storage_base in main.nf."
+    },
+    "shared_scratch": {
+      "type": ["string", "null"],
+      "default": null,
+      "description": "null => derived from storage_base in main.nf."
+    },
+    "export_format": {
+      "type": ["string", "null"],
+      "enum": ["bcf", "vcf", "vcf-compact", "gds", "plink", "pgen", null],
+      "default": null,
+      "description": "null => no export. The enum admits null because every non-export run leaves it unset."
+    },
+    "export_shards": {
+      "type": "integer",
+      "default": 24,
+      "description": "EXPORT_SHARD fan-out; bcf/vcf/vcf-compact only."
+    },
+    "export_jobs": {
+      "type": "integer",
+      "default": 8,
+      "description": "plink/pgen only: varoco-export --jobs for the single-task export."
+    },
+    "export_fai": {
+      "type": ["string", "null"],
+      "default": null,
+      "description": "Required for bcf/vcf/vcf-compact: identical ##contig length across shards."
+    },
+    "export_regions": {
+      "type": ["string", "null"],
+      "default": null,
+      "description": "Single region, 1-based inclusive chr:start-end (bcftools -r). NOT a BED interval."
+    },
+    "export_regions_file": {
+      "type": ["string", "null"],
+      "default": null,
+      "format": "file-path",
+      "description": "One chr:start-end per line, sorted and non-overlapping. Single-task; rejected for gds."
+    },
+    "export_samples_file": {
+      "type": ["string", "null"],
+      "default": null,
+      "format": "file-path",
+      "description": "One sample name per line."
+    },
+    "export_samples_exclude": {
+      "type": "boolean",
+      "default": false,
+      "description": "Treat export_samples_file as an exclude list."
+    },
+    "export_enable_qc": {
+      "type": "boolean",
+      "default": false,
+      "description": "varoco-export --enable-qc: mask GT failing DP/GQ, recount AC/AN/AF, publish a per-cell Parquet companion. Rejected for gds."
+    },
+    "export_qc_min_dp": {
+      "type": "integer",
+      "default": 10,
+      "minimum": 0,
+      "maximum": 65535,
+      "description": "--qc-min-dp: a called GT with DP below this is masked. Only used with export_enable_qc."
+    },
+    "export_qc_min_gq": {
+      "type": "integer",
+      "default": 20,
+      "minimum": 0,
+      "maximum": 255,
+      "description": "--qc-min-gq: a called GT with GQ below this is masked. Only used with export_enable_qc."
+    },
+    "export_keep_shards": {
+      "type": "boolean",
+      "default": false,
+      "description": "AWS, s3:// input_store export: keep the shard objects and their .csi in the workDir after JOIN_SHARDS_AWS joins them (varoco-export --keep-shards)."
+    },
+    "input_store": {
+      "type": ["string", "null"],
+      "default": null,
+      "description": "mode=export: the store to read, a directory or (platform=aws, bcf/vcf/vcf-compact) an s3://bucket/prefix read in place and joined in S3. null => the derived outdir."
+    },
+    "export_bin": {
+      "type": "string",
+      "default": "${projectDir}/../target/release/varoco-export",
+      "description": "varoco-export binary."
+    },
+    "platform": {
+      "type": "string",
+      "enum": ["onprem", "aws"],
+      "default": "onprem",
+      "description": "Which module family runs: modules/ or modules/cloud/."
+    },
+    "output_bucket": {
+      "type": ["string", "null"],
+      "default": null,
+      "description": "Full S3 URI ('s3://bucket[/prefix]'); PUBLISH copies the store there."
+    },
+    "cleanup_published_store": {
+      "type": "boolean",
+      "default": true,
+      "description": "AWS: delete the EFS copy of the store once PUBLISH and any chained export finish."
+    },
+    "store_backend": {
+      "type": "string",
+      "enum": ["efs", "s3"],
+      "default": "efs",
+      "description": "AWS sharded_region: 'efs' stages stores on EFS and PUBLISHes; 's3' keeps region stores in S3 and splices server-side straight into output_bucket."
+    },
+    "region_store_bucket": {
+      "type": ["string", "null"],
+      "default": null,
+      "description": "store_backend s3: full S3 URI under which region-stores/<run>/ is written; null uses nf_work_bucket."
+    },
+    "py": {
+      "type": "string",
+      "default": "python3",
+      "description": "Python invocation for the helper scripts in bin/."
+    },
+    "ecr_image": {
+      "type": ["string", "null"],
+      "default": null,
+      "description": "AWS: container image for the Batch job definition."
+    },
+    "job_definition": {
+      "type": ["string", "null"],
+      "default": null,
+      "description": "AWS: Batch job definition ARN or job-definition:// container."
+    },
+    "cost_project": {
+      "type": ["string", "integer"],
+      "default": "varoco-testing",
+      "description": "AWS cost-allocation tag. Admits integer for the same CLI-coercion reason as chrom: a numeric project id is a legitimate tag value."
+    },
+    "aws_region": {
+      "type": "string",
+      "default": "us-east-1",
+      "description": "AWS region."
+    },
+    "efs_mount": {
+      "type": "string",
+      "default": "/mnt/efs",
+      "description": "AWS: EFS mount point inside the container."
+    },
+    "queue_ondemand": {
+      "type": "string",
+      "default": "varoco-nvme-ondemand",
+      "description": "AWS Batch on-demand queue."
+    },
+    "queue_spot": {
+      "type": "string",
+      "default": "varoco-nvme-spot",
+      "description": "AWS Batch spot queue."
+    },
+    "region_queue": {
+      "type": "string",
+      "enum": ["spot", "ondemand"],
+      "default": "spot",
+      "description": "Which queue RUN_REGION submits to."
+    },
+    "nf_work_bucket": {
+      "type": ["string", "null"],
+      "default": null,
+      "description": "Interpolated whole into the aws profile's workDir at profile-parse time."
+    },
+    "timestamp": {
+      "type": "string",
+      "description": "Set outside the params block (nextflow.config): stamps the report filenames."
+    },
+    "report_outdir": {
+      "type": "string",
+      "description": "Set outside the params block (nextflow.config): where report/timeline/trace land."
+    }
+  },
+  "additionalProperties": false
+}

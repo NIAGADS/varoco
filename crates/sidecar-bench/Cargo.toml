@@ -1,0 +1,21 @@
+[package]
+name = "sidecar-bench"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "sidecar-bench"
+path = "main.rs"
+
+[dependencies]
+arrow.workspace = true
+parquet.workspace = true
+datafusion.workspace = true
+clap.workspace = true
+anyhow.workspace = true
+serde = { workspace = true }
+serde_json.workspace = true
+rand = "0.9"
+tokio = { version = "1", features = ["rt", "macros"] }
+futures = "0.3"

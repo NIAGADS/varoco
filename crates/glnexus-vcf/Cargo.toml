@@ -1,0 +1,36 @@
+[package]
+name = "glnexus-vcf"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "VCF/gVCF reading with indexed region queries"
+
+[dependencies]
+# Internal crates
+glnexus-core.workspace = true
+
+# VCF/BCF parsing
+noodles.workspace = true
+noodles-bgzf.workspace = true
+
+# Concurrency
+rayon.workspace = true
+
+# Error handling
+anyhow.workspace = true
+
+# Logging
+tracing.workspace = true
+
+# Async runtime (block_on bridge for remote reads)
+tokio.workspace = true
+
+# AWS S3 for remote gVCF reads
+aws-config.workspace = true
+aws-sdk-s3.workspace = true
+
+# Feature-only: carries libdeflate to the noodles facade (see the root Cargo.toml).
+[package.metadata.cargo-machete]
+ignored = ["noodles-bgzf"]

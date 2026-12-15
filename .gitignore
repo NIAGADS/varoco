@@ -1,0 +1,55 @@
+# Rust build artifacts
+/target/
+**/*.rs.bk
+*.pdb
+
+# Cargo lock for applications
+# Cargo.lock
+
+# IDE files
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Output files
+*.tsv
+*.log
+
+*.txt
+
+# Test data (optional)
+*.vcf
+*.vcf.gz
+*.vcf.gz*
+*.bcf
+*_output_*
+output*
+test_*
+*.bed
+
+# OS files
+.DS_Store
+Thumbs.db
+
+.claude
+examples/
+*.svg
+*.py
+*.sh
+
+simulator/
+
+# nextflow runs
+.nextflow/
+work/
+varoco-nf/reports*
+
+# Config files with sensitive data
+config.toml
+sidecar_sweep_results.jsonl
+sidecar_sweep_analysis.txt
+smoke.jsonl
+sweep.log
+.vcz-bytes-baseline/

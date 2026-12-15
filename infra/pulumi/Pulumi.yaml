@@ -1,0 +1,6 @@
+name: varaccam-aws
+runtime:
+  name: python
+  options:
+    virtualenv: venv
+description: AWS Batch + EFS infra for the varoco-nf pipeline

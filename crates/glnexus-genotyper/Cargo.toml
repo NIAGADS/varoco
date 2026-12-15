@@ -1,0 +1,24 @@
+[package]
+name = "glnexus-genotyper"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+# Internal crates
+glnexus-core.workspace = true
+glnexus-storage.workspace = true
+
+# Logging
+tracing.workspace = true
+
+# Arrow for columnar output
+arrow.workspace = true
+
+# Parallel processing
+rayon.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

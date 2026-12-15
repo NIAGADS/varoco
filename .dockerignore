@@ -1,0 +1,19 @@
+# Allowlist: the image build (varoco-nf/Dockerfile) does `COPY . .` with the REPO ROOT as its
+# context, and this working tree carries ~684 GB of run output next to the source — target/ alone
+# is 191 GB and each test_25k_* store is ~50 GB. Without this file every build ships all of it to
+# the daemon before compiling a line.
+#
+# Ignore everything, then re-include exactly what `cargo build --release --bin varoco` and
+# `-p glnexus-export` read: the workspace manifests and the two source trees. There is no build.rs,
+# no include_str!/include_bytes!, and no rust-toolchain.toml/.cargo config in this workspace, so
+# nothing else is needed. If that ever changes, add the new path here or the build breaks in the
+# builder stage (loudly, at compile time) rather than silently shipping a stale artifact.
+*
+!Cargo.toml
+!Cargo.lock
+!src/
+!crates/
+
+# Even inside the allowed trees, never ship build artifacts or fixture output.
+**/target/
+**/__pycache__/
