@@ -176,10 +176,7 @@ The tests use small synthetic inputs and need no external data.
 
 ## Changes from the versions used for the paper
 
-These public versions keep the comparison logic of the scripts that produced the published
-results. On the paper's inputs they produce byte-identical output files, which was checked on
-the 1-Mb direct-comparison pair, on a region-12 window of the chr21 concordance data and on two
-5,000-sample stores. The changes:
+On the paper's inputs they produce byte-identical output files. This was checked on the 1-Mb direct-comparison pair, on a region-12 window of the chr21 concordance data and on two 5,000-sample stores, all ADSP controlled-access data that cannot be redistributed. The tests in `tests/` use synthetic data and are the public check.
 
 * `compare_parquet.py` was named `compare_stores.py` when the paper's comparisons were run;
   the code is the same.
