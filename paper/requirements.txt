@@ -1,0 +1,4 @@
+# compare_parquet.py (tested with pyarrow 27.0.0 and numpy 2.5.5, Python 3.12)
+# gt_concordance.varoco-glnexus.py needs only the Python standard library.
+pyarrow
+numpy

@@ -1,0 +1,6 @@
+# The top-level .gitignore excludes *.py, *.sh, *.txt and test_*; track this folder's files.
+!*.py
+!*.sh
+!*.txt
+!test_*
+__pycache__/
