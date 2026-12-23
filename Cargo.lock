@@ -2500,7 +2500,7 @@ dependencies = [
 
 [[package]]
 name = "glnexus-core"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "anyhow",
  "serde",
@@ -2509,7 +2509,7 @@ dependencies = [
 
 [[package]]
 name = "glnexus-discovery"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "anyhow",
  "dashmap",
@@ -2524,7 +2524,7 @@ dependencies = [
 
 [[package]]
 name = "glnexus-export"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "anyhow",
  "arrow",
@@ -2549,7 +2549,7 @@ dependencies = [
 
 [[package]]
 name = "glnexus-gds"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "anyhow",
  "lz4_flex 0.12.2",
@@ -2559,7 +2559,7 @@ dependencies = [
 
 [[package]]
 name = "glnexus-genotyper"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "arrow",
  "glnexus-core",
@@ -2571,7 +2571,7 @@ dependencies = [
 
 [[package]]
 name = "glnexus-storage"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "anyhow",
  "arrow",
@@ -2591,7 +2591,7 @@ dependencies = [
 
 [[package]]
 name = "glnexus-vcf"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "anyhow",
  "aws-config",
@@ -2606,7 +2606,7 @@ dependencies = [
 
 [[package]]
 name = "glnexus-zarr"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "anyhow",
  "aws-config",
@@ -4872,7 +4872,7 @@ checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
 
 [[package]]
 name = "varoco"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "anyhow",
  "arrow",
@@ -4899,7 +4899,7 @@ dependencies = [
 
 [[package]]
 name = "varoco-s3"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "anyhow",
  "arrow",

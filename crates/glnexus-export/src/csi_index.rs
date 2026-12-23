@@ -11,6 +11,7 @@ use noodles::csi::binning_index::ReferenceSequence as _;
 use noodles::csi::{self, BinningIndex};
 use std::io::{Read, Write};
 use std::ops::Range;
+use crate::s3_join::BGZF_EOF;
 
 const BLOCK_MAGIC: [u8; 4] = [0x1f, 0x8b, 0x08, 0x04];
 const BLOCK_EXTRA: [u8; 6] = [0x06, 0x00, b'B', b'C', 0x02, 0x00];
@@ -250,6 +251,13 @@ pub(crate) fn block_length(bytes: &[u8]) -> Option<usize> {
     Some(usize::from(size) + 1)
 }
 
+/// Appends the text of whole BGZF blocks to `text`. Until noodles-bgzf 0.52 (zaeleus/noodles#435), a reader whose input
+/// ends without an EOF block gives its last block again to every read of 64 KiB or more, so one is chained on.
+pub(crate) fn inflate_blocks(blocks: &[u8], text: &mut Vec<u8>) -> std::io::Result<()> {
+    bgzf::io::Reader::new(blocks.chain(&BGZF_EOF[..])).read_to_end(text)?;
+    Ok(())
+}
+
 /// `bytes` start at `chunk.start().compressed()` and reach at least the end of [`chunk_byte_range`].
 pub(crate) fn chunk_record_spans(bytes: &[u8], chunk: Chunk, reference: usize, format: RecordFormat) -> Result<Vec<RecordSpan>> {
     let base = chunk.start().compressed();
@@ -272,7 +280,7 @@ pub(crate) fn chunk_record_spans(bytes: &[u8], chunk: Chunk, reference: usize, f
             .with_context(|| format!("no whole BGZF block at byte {address}, inside the chunk ending at {end:?}"))?;
         let block = bytes.get(position..position + length).with_context(|| format!("the BGZF block at byte {address} is cut short"))?;
         blocks.push((address, text.len()));
-        bgzf::io::Reader::new(block).read_to_end(&mut text).with_context(|| format!("decompressing the BGZF block at byte {address}"))?;
+        inflate_blocks(block, &mut text).with_context(|| format!("decompressing the BGZF block at byte {address}"))?;
         if address == end.compressed() {
             end_in_text = Some(blocks.last().map_or(0, |&(_, start)| start) + usize::from(end.uncompressed()));
         }
@@ -341,11 +349,12 @@ pub(crate) mod tests {
     use crate::tests::write_multiblock_store_with_references;
     use crate::{export, ExportFormat, ExportOptions, StoreDir};
     use glnexus_gds::Codec;
-    use noodles::bgzf::VirtualPosition;
+    use super::{Chunk, RecordFormat, RecordSpan};
+    use noodles::bgzf::{self, VirtualPosition};
     use noodles::csi::{self, BinningIndex};
     use noodles::{bcf, vcf};
     use std::collections::{BTreeMap, BTreeSet};
-    use std::io::Cursor;
+    use std::io::{Cursor, Write};
     use std::path::{Path, PathBuf};
 
     pub(crate) const FORMATS: [ExportFormat; 2] = [ExportFormat::Bcf, ExportFormat::Vcf];
@@ -493,6 +502,48 @@ pub(crate) mod tests {
 
     fn position(compressed: u64) -> VirtualPosition {
         VirtualPosition::new(compressed, 0).expect("virtual position")
+    }
+
+    /// A record of about ten BGZF blocks; one of 82k samples fills dozens. Samples vary so that no two blocks are equal.
+    fn long_record(format: RecordFormat, start: u64, reference_length: usize) -> Vec<u8> {
+        let samples: String = (0..80_000u64).map(|sample| format!("\t0/{}:{}", sample % 2, (sample * 7 + start) % 509)).collect();
+        match format {
+            RecordFormat::Vcf => {
+                format!("chr22\t{}\t.\t{}\tC\t.\t.\t.\tGT:DP{samples}\n", start + 1, "A".repeat(reference_length)).into_bytes()
+            }
+            RecordFormat::Bcf => {
+                let mut record = Vec::new();
+                for field in [12, samples.len() as i32, 0, start as i32, reference_length as i32] {
+                    record.extend_from_slice(&field.to_le_bytes());
+                }
+                record.extend_from_slice(samples.as_bytes());
+                record
+            }
+        }
+    }
+
+    #[test]
+    fn record_spans_are_exact_when_records_fill_many_blocks() {
+        for format in [RecordFormat::Bcf, RecordFormat::Vcf] {
+            let mut writer = bgzf::io::Writer::new(Vec::new());
+            let mut expected = Vec::new();
+            for (start, length) in [(65_530, 10), (65_532, 20_000), (131_070, 5)] {
+                expected.push(RecordSpan { reference: 0, offset: writer.virtual_position(), start, end: start + length as u64 });
+                writer.write_all(&long_record(format, start, length)).expect("record");
+            }
+            writer.flush().expect("last block");
+            let data_end = writer.virtual_position();
+            let data = writer.finish().expect("bgzf");
+            assert!(expected[1].offset.compressed() > 0 && expected[2].offset.uncompressed() > 0, "{format:?}: a chunk ends in a block");
+
+            for (chunk_end, records) in [(expected[1].offset, 1), (expected[2].offset, 2), (data_end, 3)] {
+                let chunk = Chunk::new(expected[0].offset, chunk_end);
+                let range = super::chunk_byte_range(chunk);
+                let bytes = &data[range.start as usize..data.len().min(range.end as usize)];
+                let spans = super::chunk_record_spans(bytes, chunk, 0, format).unwrap_or_else(|error| panic!("{format:?}, {records}: {error:#}"));
+                assert_eq!(spans, expected[..records], "{format:?}: a chunk of {records} records");
+            }
+        }
     }
 
     #[test]

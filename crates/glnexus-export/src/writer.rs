@@ -1190,6 +1190,30 @@ mod tests {
     }
 
     #[test]
+    fn bcf_gt_reads_back_every_allele_index_through_htslib() {
+        // 253 ALTs is the most --max-alleles-per-site 254 allows. Index 63 is the first whose
+        // GT encoding overflows a signed Int8.
+        let gts = [
+            (Some(0), Some(62)),
+            (Some(0), Some(63)),
+            (Some(0), Some(64)),
+            (Some(63), Some(126)),
+            (Some(127), Some(253)),
+            (None, Some(253)),
+        ];
+        let calls: Vec<Call> = gts
+            .iter()
+            .map(|&gt| Call { gt, dp: Some(10), gq: Some(30), rnc: ('.', '.') })
+            .collect();
+        let sidecar = sidecar_row_from(&vec![(None, None, Some(vec![None; 4])); gts.len()]);
+        let out = roundtrip_bcf_through_bcftools(calls, sidecar, 253)
+            .expect("a 253-ALT record must produce a valid BCF");
+        let line = out.lines().next().expect("one data record");
+        let read_back: Vec<String> = sample_fields(line).into_iter().map(|s| s[0].clone()).collect();
+        assert_eq!(read_back, ["0/62", "0/63", "0/64", "63/126", "127/253", "./253"]);
+    }
+
+    #[test]
     fn bcf_mono_noobs_ad_and_pl_whole_missing_roundtrips() {
         // The exact failing shape at chr19:71319: no-observation `M,M` samples with whole-`None`
         // AD (Number=R) AND whole-`None` PL, mixed with a couple of samples that do carry a 2-wide

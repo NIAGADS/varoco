@@ -3,13 +3,12 @@
 
 use anyhow::{bail, ensure, Context, Result};
 use bytes::Bytes;
-use noodles::bgzf::{self, VirtualPosition};
+use noodles::bgzf::VirtualPosition;
 use noodles::csi::binning_index::index::reference_sequence::{bin::Chunk, index::BinnedIndex, Bin, Metadata};
 use noodles::csi::binning_index::index::ReferenceSequence;
 use noodles::csi::binning_index::ReferenceSequence as _;
 use noodles::csi::{self, BinningIndex};
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::io::Read;
 use std::ops::Range;
 use std::path::Path;
 use std::sync::Arc;
@@ -255,7 +254,7 @@ fn head_readable(store: &dyn ObjectStore, object: &ObjectRef) -> Result<ObjectMe
 
 fn decompress(bytes: &[u8]) -> Result<Vec<u8>> {
     let mut text = Vec::new();
-    bgzf::io::Reader::new(bytes).read_to_end(&mut text)?;
+    csi_index::inflate_blocks(bytes, &mut text)?;
     Ok(text)
 }
 
@@ -704,7 +703,7 @@ mod tests {
     use crate::tests::write_multiblock_store_with;
     use crate::{export, ExportFormat, ExportOptions, StoreDir};
     use glnexus_gds::Codec;
-    use noodles::{bcf, vcf};
+    use noodles::{bcf, bgzf, vcf};
     use std::io::Cursor;
     use std::path::PathBuf;
     use varoco_s3::MemoryStore;

@@ -157,7 +157,7 @@ pub(crate) fn write_individuals(
     let mut n_fmt = 0;
 
     write_string_map_index(out, keys.gt)?;
-    write_gt_column(out, calls)?;
+    write_gt_column(out, calls);
     n_fmt += 1;
 
     write_string_map_index(out, keys.dp)?;
@@ -201,13 +201,19 @@ pub(crate) fn write_individuals(
 }
 
 /// GT is always exactly 2 alleles per sample in this pipeline (diploid, never phased).
-pub(crate) fn write_gt_column(out: &mut Vec<u8>, calls: &[Call]) -> Result<()> {
-    write_type_descriptor(out, RAW_TYPE_INT8, 2);
-    for call in calls {
-        out.push(encode_allele(call.gt.0)?);
-        out.push(encode_allele(call.gt.1)?);
+pub(crate) fn write_gt_column(out: &mut Vec<u8>, calls: &[Call]) {
+    let values = || calls.iter().flat_map(|call| [call.gt.0, call.gt.1]).map(encode_allele);
+    // BCF integers are signed, so Int8 holds encodings up to 127 (allele index 62). A larger
+    // index widens the whole column to Int16, as htslib's bcf_enc_vint does.
+    if values().all(|value| i32::from(value) <= i32::from(i8::MAX)) {
+        write_type_descriptor(out, RAW_TYPE_INT8, 2);
+        out.extend(values().map(|value| value as u8));
+    } else {
+        write_type_descriptor(out, RAW_TYPE_INT16, 2);
+        for value in values() {
+            out.extend_from_slice(&value.to_le_bytes());
+        }
     }
-    Ok(())
 }
 
 /// DP and GQ. `values` is iterated twice -- once to size the integer width, once to write -- so it
@@ -594,25 +600,9 @@ impl BcfEncodeState {
     }
 }
 
-fn encode_allele(allele: Option<u8>) -> Result<u8> {
-    match allele {
-        // A missing allele is 0; a present allele i is (i + 1) << 1, phasing bit clear.
-        None => Ok(0),
-        // 126 is the last index whose encoding fits a u8: (126 + 1) << 1 == 254. At 127 the shift
-        // would wrap to 0x00 -- which is the MISSING-allele byte -- silently turning a called
-        // allele into a no-call, so refuse instead of truncating.
-        //
-        // This deliberately diverges from the RecordBuf reference over 63..=126. noodles computes
-        // (i + 1) << 1 in i8 and then u8::try_from's the result, so it errors from index 63 up;
-        // we emit correct bytes there instead. Chosen knowingly: better output beats bug-for-bug
-        // fidelity in a range the reference cannot represent at all. Unreachable under the default
-        // --max-alleles-per-site 32 (measured max on the 80k chr21 store: 31 ALTs over 7.3M sites),
-        // and reachable only via --max-alleles-per-site 0/unlimited.
-        Some(index) if index >= 127 => {
-            anyhow::bail!("allele index {index} exceeds the BCF GT u8 range (max 126)")
-        }
-        Some(index) => Ok((index + 1) << 1),
-    }
+fn encode_allele(allele: Option<u8>) -> u16 {
+    // A missing allele is 0; a present allele i is (i + 1) << 1, phasing bit clear.
+    allele.map_or(0, |index| (u16::from(index) + 1) << 1)
 }
 
 #[cfg(test)]
@@ -639,7 +629,7 @@ mod tests {
             call_with_gt((Some(0), None)),
         ];
         let mut out = Vec::new();
-        write_gt_column(&mut out, &calls).unwrap();
+        write_gt_column(&mut out, &calls);
         assert_eq!(
             out,
             vec![
@@ -654,17 +644,31 @@ mod tests {
     }
 
     #[test]
-    fn gt_column_rejects_an_allele_index_that_would_truncate() {
-        // The existing test only reaches indices 0 and 1, so it gives zero coverage of the
-        // truncation boundary -- which is where the only reachable defect in this column lives.
+    fn gt_column_stays_int8_up_to_allele_index_62() {
+        // (62 + 1) << 1 == 126 is the largest encoding a signed Int8 holds.
         let mut out = Vec::new();
-        write_gt_column(&mut out, &[call_with_gt((Some(126), Some(0)))]).unwrap();
-        assert_eq!(out, vec![0x21, 254, 0x02], "126 is the last index that fits: (126+1)<<1 == 254");
+        write_gt_column(&mut out, &[call_with_gt((Some(62), Some(0)))]);
+        assert_eq!(out, vec![0x21, 126, 0x02]);
+    }
 
-        out.clear();
-        assert!(
-            write_gt_column(&mut out, &[call_with_gt((Some(127), Some(0)))]).is_err(),
-            "127 would shift to 0x00, the missing-allele byte -- must refuse, not truncate"
+    #[test]
+    fn gt_column_widens_to_int16_from_allele_index_63() {
+        // BCF Int8 is signed: (63 + 1) << 1 == 128 would read back as -128, the missing sentinel.
+        let calls = [
+            call_with_gt((Some(0), Some(63))),
+            call_with_gt((Some(127), Some(253))),
+            call_with_gt((None, None)),
+        ];
+        let mut out = Vec::new();
+        write_gt_column(&mut out, &calls);
+        assert_eq!(
+            out,
+            vec![
+                0x22, // Int16, 2 values per sample
+                0x02, 0x00, 0x80, 0x00, // 0/63: 2, 128
+                0x00, 0x01, 0xfc, 0x01, // 127/253: 256, 508
+                0x00, 0x00, 0x00, 0x00, // ./.
+            ]
         );
     }
 
@@ -1237,11 +1241,8 @@ mod tests {
 
     // CEILING ON THIS MATRIX: no fixture may carry an allele index >= 63. The reference arm goes
     // through build_record -> noodles, which computes (i+1)<<1 in i8 and then u8::try_from's it, so
-    // it ERRORS from index 63 up. The direct encoder deliberately succeeds there instead (approved
-    // divergence, see encode_allele), which means arm A cannot produce bytes to compare against and
-    // a >=63-allele fixture would fail in the reference, not the code under test. The largest
-    // fixture below is 16 ALTs; the default --max-alleles-per-site is 32 and the measured maximum
-    // on the 80k chr21 store is 31 ALTs, so this ceiling costs no realistic coverage.
+    // it ERRORS from index 63 up and arm A cannot produce bytes to compare against. Those indexes
+    // are checked against htslib instead (writer.rs `bcf_gt_reads_back_every_allele_index_through_htslib`).
     #[test]
     fn direct_encoder_matches_recordbuf_across_the_fixture_matrix() {
         for emit_liftover in [false, true] {
